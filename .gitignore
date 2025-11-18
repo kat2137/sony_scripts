@@ -33,7 +33,3 @@ sysinfo.txt
 
 # Unity Cache Server
 Cache/
-
-# Crashlytics / Rider
-.crashlytics
-*.sln.iml

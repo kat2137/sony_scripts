@@ -3,12 +3,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using static UnityEngine.Plugins.SieConfigurableControllerUnity;
 using C2 = UnityEngine.Plugins.SieConfigurableControllerUnity;
 
 public enum Colour
 {
-    BLUE, GREEN, YELLOW, ORAusingNGE, RED, INDIGO, VIOLET
+    BLUE, GREEN, YELLOW, ORANGE, RED, INDIGO, VIOLET
 }
 
 public enum State
@@ -22,15 +21,15 @@ public abstract class ControllerAction
 
 public class cubes_group_c_playground : MonoBehaviour
 {
-    private static readonly Dictionary<Colour, (float R, float G, float B)> ColourValues = new()
+    private static readonly Dictionary<Colour, (uint R, uint G, uint B)> ColourValues = new()
     {
-        { Colour.BLUE, (0, 0, 100) },
-        { Colour.GREEN, (0, 100, 0) },
-        { Colour.YELLOW, (100, 100, 0) },
-        { Colour.ORANGE, (100, 65, 0) },
-        { Colour.RED, (100, 0, 0) },
-        { Colour.INDIGO, (29, 0, 51) },
-        { Colour.VIOLET, (58, 0, 82) }
+        { Colour.BLUE,   (0,   0, 100) },
+        { Colour.GREEN,  (0, 100,   0) },
+        { Colour.YELLOW, (100,100,  0) },
+        { Colour.ORANGE, (100,65,   0) },
+        { Colour.RED,    (100, 0,   0) },
+        { Colour.INDIGO, (29,  0,  51) },
+        { Colour.VIOLET, (58,  0,  82) }
     };
 
     // C2 cubes
@@ -93,9 +92,22 @@ public class cubes_group_c_playground : MonoBehaviour
     private void SetCubeLights(C2.Led leds, Colour colour, params C2.Cube[] cubes)
     {
         var (r, g, b) = ColourValues[colour];
-        var newState = new CubeLightState { leds = leds, red = (uint)r, green = (uint)g, blue = (uint)b };
-        var lights = new C2.LedParam { led = leds, red = (uint)r, green = (uint)g, blue = (uint)b };
+        var newState = new CubeLightState { leds = leds, red = r, green = g, blue = b };
+        var lights = new C2.LedParam { led = leds, red = r, green = g, blue = b };
 
+        foreach (var cube in cubes)
+        {
+            if (_cubeLightCache.TryGetValue(cube, out var prev) && prev.Equals(newState)) continue;
+            C2.SieC2SetLED(cube, in lights);
+            _cubeLightCache[cube] = newState;
+        }
+    }
+
+    // overload to set by raw rgb values
+    private void SetCubeLights(C2.Led leds, uint r, uint g, uint b, params C2.Cube[] cubes)
+    {
+        var newState = new CubeLightState { leds = leds, red = r, green = g, blue = b };
+        var lights = new C2.LedParam { led = leds, red = r, green = g, blue = b };
         foreach (var cube in cubes)
         {
             if (_cubeLightCache.TryGetValue(cube, out var prev) && prev.Equals(newState)) continue;
@@ -106,11 +118,11 @@ public class cubes_group_c_playground : MonoBehaviour
 
     private void ClearCubeLights(params C2.Cube[] cubes)
     {
-        var lights = new C2.LedParam { led = C2.Led.ALL, red = 0, green = 0, blue = 0 };
+        var lights = new C2.LedParam { led = AllLEDs, red = 0, green = 0, blue = 0 };
         foreach (var cube in cubes)
         {
             C2.SieC2SetLED(cube, in lights);
-            _cubeLightCache[cube] = new CubeLightState { leds = C2.Led.ALL };
+            _cubeLightCache[cube] = new CubeLightState { leds = AllLEDs, red = 0, green = 0, blue = 0 };
         }
     }
 
@@ -131,8 +143,8 @@ public class cubes_group_c_playground : MonoBehaviour
     {   
         Debug.Log("Torch function");
         bool triggerUp = sicData.TriggerButtonB.trigger1;
-        bool triggerDown = sicData.TriggerButtonB.trigger;2
-        if (triggerUp == true)
+        // removed stray token and unused var
+        if (triggerUp)
         {
             SetCubeLights(AllLEDs, Colour.YELLOW, cube6);
             SetCubeLights(AllLEDs, Colour.YELLOW, cube8);
@@ -167,7 +179,7 @@ public class cubes_group_c_playground : MonoBehaviour
                 stageTimer.Start();
                 Debug.Log("Stage2: Break mode");
 
-                SetCubeLights(AllLEDs, 100,100,100, cube0, cube1, cube2, cube3, cube4, cube5, cube6, cube7, cube8, cube9, cube10, cube11);
+                SetCubeLights(AllLEDs, 100, 100, 100, cube0, cube1, cube2, cube3, cube4, cube5, cube6, cube7, cube8, cube9, cube10, cube11);
 
                 if (stageTimer.HasElapsed())
                 {
@@ -295,10 +307,8 @@ public class cubes_group_c_playground : MonoBehaviour
                 }
                 break;
             case State.Stage6:
-            Debug.Log("Stage6: Game Mode");
-
-        
-            
+                Debug.Log("Stage6: Game Mode");
+                break;
         }
     }
 
@@ -317,7 +327,8 @@ public class cubes_group_c_playground : MonoBehaviour
         cube9 = C2.Cube.TurnTableB;
         cube10 = C2.Cube.DPad;
         cube11 = C2.Cube.ShapesButton;
-        for (int i = 0; i < cubeList.Count(); i++)
+
+        for (int i = 0; i < cubeList.Length; i++)
         {
             cubeList[i].cube = (C2.Cube)i;
             cubeList[i].connected = false; 
@@ -344,10 +355,6 @@ public class cubes_group_c_playground : MonoBehaviour
         {
             currentState = State.Stage2;
             lastInputTime = Time.time;
-            if (sicData.buttons.square)
-            {
-                currentState = State.Stage4;
-            }
         }
         else if (sicData.buttons.circle && Time.time - lastInputTime > debounceDelay)
         {
@@ -356,22 +363,16 @@ public class cubes_group_c_playground : MonoBehaviour
         }
         else if (sicData.buttons.triangle && Time.time - lastInputTime > debounceDelay)
         {
-            currentState = State.Stage5
+            currentState = State.Stage5;
             lastInputTime = Time.time;
-            if (sicData.buttons.triangle)
-            {
-                currentState = State.Stage4;
-            }
         }
 
         if (currentState != previousState)
         {
-            currentState = State.Stage4;
             lastInputTime = Time.time;
         }
-        {
-            HandleStateLogic();
-            previousState = currentState;
-        }
+
+        HandleStateLogic();
+        previousState = currentState;
     }
 }
